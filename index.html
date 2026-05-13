@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔐 HWID System - Connexion</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="login-page">
+
+    <!-- ============================================ -->
+    <!-- FOND ANIMÉ -->
+    <!-- ============================================ -->
+    <div class="login-bg-animation">
+        <div class="bg-orb orb-1"></div>
+        <div class="bg-orb orb-2"></div>
+        <div class="bg-orb orb-3"></div>
+        <div class="bg-grid"></div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- CONTAINER PRINCIPAL -->
+    <!-- ============================================ -->
+    <div class="login-container">
+        
+        <!-- Logo avec animation -->
+        <div class="login-logo">
+            <span class="logo-inner">🔐</span>
+            <div class="logo-ring"></div>
+            <div class="logo-glow"></div>
+        </div>
+        
+        <!-- Titre -->
+        <h1>HWID System</h1>
+        <p class="subtitle">Plateforme sécurisée de gestion de clés</p>
+        
+        <!-- Indicateur statut serveur -->
+        <div class="login-status" id="loginStatus">
+            <span class="status-dot"></span>
+            <span id="statusText">Vérification du serveur...</span>
+        </div>
+        
+        <!-- ============================================ -->
+        <!-- FORMULAIRE DE CONNEXION -->
+        <!-- ============================================ -->
+        <form onsubmit="return false;" autocomplete="off">
+            <div class="form-group">
+                <label>
+                    <span class="label-icon">👤</span> IDENTIFIANT
+                </label>
+                <div class="input-wrapper">
+                    <input 
+                        type="text" 
+                        id="username" 
+                        placeholder="Entre ton pseudo..." 
+                        autocomplete="off" 
+                        autofocus
+                        maxlength="30"
+                        aria-label="Identifiant"
+                    >
+                    <span class="input-focus-border"></span>
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label>
+                    <span class="label-icon">🔑</span> MOT DE PASSE
+                </label>
+                <div class="input-wrapper">
+                    <input 
+                        type="password" 
+                        id="password" 
+                        placeholder="Entre ton mot de passe..."
+                        maxlength="50"
+                        aria-label="Mot de passe"
+                    >
+                    <span 
+                        class="input-icon toggle-password" 
+                        onclick="togglePassword()" 
+                        title="Afficher/Masquer le mot de passe"
+                        role="button"
+                        tabindex="0"
+                    >👁️</span>
+                    <span class="input-focus-border"></span>
+                </div>
+            </div>
+            
+            <!-- Options -->
+            <div class="login-options">
+                <label class="remember-me">
+                    <input type="checkbox" id="rememberMe">
+                    <span class="checkmark"></span>
+                    <span>Se souvenir de moi</span>
+                </label>
+            </div>
+            
+            <!-- Bouton connexion -->
+            <button 
+                type="button" 
+                onclick="login()" 
+                class="btn btn-primary login-btn" 
+                id="loginButton"
+                aria-label="Se connecter"
+            >
+                <span class="btn-text">🔒 SE CONNECTER</span>
+                <span class="btn-loader" style="display:none;">
+                    <span class="loader-dot"></span>
+                    <span class="loader-dot"></span>
+                    <span class="loader-dot"></span>
+                </span>
+            </button>
+        </form>
+        
+        <!-- Messages d'erreur et succès -->
+        <div id="errorMessage" class="alert alert-error"></div>
+        <div id="successMessage" class="alert alert-success" style="display:none;"></div>
+        
+        <!-- Séparateur -->
+        <div class="login-divider">
+            <span>sécurité</span>
+        </div>
+        
+        <!-- Footer -->
+        <div class="login-footer">
+            <div class="footer-item">
+                <span class="footer-icon">🔒</span>
+                <span>Connexion sécurisée SSL</span>
+            </div>
+            <div class="footer-item">
+                <span class="footer-icon">🛡️</span>
+                <span>Protection anti-brute force</span>
+            </div>
+            <div class="footer-item">
+                <span class="footer-icon">📌</span>
+                <span>Version 2.1.0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================ -->
+    <!-- TOAST NOTIFICATION -->
+    <!-- ============================================ -->
+    <div class="toast" id="toast" role="alert" aria-live="polite"></div>
+
+    <!-- ============================================ -->
+    <!-- SCRIPTS -->
+    <!-- ============================================ -->
+    <script>
+        // ============================================
+        // CONFIGURATION GLOBALE
+        // ============================================
+        var API_URL = window.location.origin;
+        var loginAttempts = 0;
+        var maxAttempts = 5;
+        var lockoutTime = 0;
+        var isSubmitting = false;
+        var CREATOR_DISCORD_ID = "1437431042926579773";
+        
+        // ============================================
+        // VÉRIFICATION STATUT SERVEUR
+        // ============================================
+        async function checkServerStatus() {
+            var statusEl = document.getElementById('loginStatus');
+            var statusText = document.getElementById('statusText');
+            
+            try {
+                var response = await fetch(API_URL + '/health', {
+                    method: 'GET',
+                    cache: 'no-cache'
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Réponse serveur invalide');
+                }
+                
+                var data = await response.json();
+                
+                if (data.status === 'online') {
+                    statusEl.className = 'login-status online';
+                    statusText.textContent = 'Serveur en ligne • ' + (data.players || 0) + ' joueur(s)';
+                } else {
+                    statusEl.className = 'login-status offline';
+                    statusText.textContent = 'Serveur en maintenance';
+                }
+            } catch (error) {
+                statusEl.className = 'login-status offline';
+                statusText.textContent = 'Serveur injoignable';
+                console.error('Erreur vérification serveur:', error.message);
+            }
+        }
+        
+        // ============================================
+        // AFFICHAGE/MASQUAGE MOT DE PASSE
+        // ============================================
+        function togglePassword() {
+            var input = document.getElementById('password');
+            var icon = document.querySelector('.toggle-password');
+            
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.textContent = '🙈';
+                icon.title = 'Masquer le mot de passe';
+            } else {
+                input.type = 'password';
+                icon.textContent = '👁️';
+                icon.title = 'Afficher le mot de passe';
+            }
+        }
+        
+        // ============================================
+        // TOAST NOTIFICATION
+        // ============================================
+        function showToast(message, type) {
+            var toast = document.getElementById('toast');
+            
+            toast.textContent = message;
+            toast.style.display = 'block';
+            
+            if (type === 'success') {
+                toast.style.borderColor = 'var(--success)';
+                toast.style.backgroundColor = 'var(--success-bg)';
+            } else {
+                toast.style.borderColor = 'var(--danger)';
+                toast.style.backgroundColor = 'var(--danger-bg)';
+            }
+            
+            toast.style.animation = 'none';
+            toast.offsetHeight;
+            toast.style.animation = 'slideInRight 0.4s ease';
+            
+            setTimeout(function() {
+                toast.style.display = 'none';
+            }, 3500);
+        }
+        
+        // ============================================
+        // VALIDATION DES CHAMPS
+        // ============================================
+        function validateForm(username, password) {
+            var errors = [];
+            
+            if (!username || username.length < 3) {
+                errors.push('Identifiant trop court (minimum 3 caractères)');
+            }
+            if (username && username.length > 30) {
+                errors.push('Identifiant trop long (maximum 30 caractères)');
+            }
+            if (username && !/^[a-zA-Z0-9_]+$/.test(username)) {
+                errors.push('Identifiant invalide (lettres, chiffres et _ uniquement)');
+            }
+            if (!password || password.length < 1) {
+                errors.push('Mot de passe requis');
+            }
+            if (password && password.length > 50) {
+                errors.push('Mot de passe trop long');
+            }
+            
+            return errors;
+        }
+        
+        // ============================================
+        // ANIMATION DE SECOUSSE
+        // ============================================
+        function shakeElement(element) {
+            if (!element) return;
+            element.style.animation = 'none';
+            element.offsetHeight;
+            element.style.animation = 'shake 0.6s ease';
+            setTimeout(function() {
+                element.style.animation = '';
+            }, 600);
+        }
+        
+        // ============================================
+        // DÉTERMINER LE RÔLE POUR L'AFFICHAGE
+        // ============================================
+        function getRoleDisplay(userData) {
+            if (!userData) return { role: 'player', label: '👤 JOUEUR', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)' };
+            
+            // Créateur (ID Discord spécifique ou rôle creator)
+            if (userData.role === 'creator' || userData.discord_id === CREATOR_DISCORD_ID) {
+                return { role: 'creator', label: '👑 CRÉATEUR', color: '#f59e0b', bg: 'rgba(245,158,11,0.2)' };
+            }
+            
+            // Administrateur
+            if (userData.role === 'admin') {
+                return { role: 'admin', label: '⭐ ADMIN', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)' };
+            }
+            
+            // Joueur standard
+            return { role: 'player', label: '👤 JOUEUR', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)' };
+        }
+        
+        // ============================================
+        // FONCTION DE CONNEXION PRINCIPALE
+        // ============================================
+        async function login() {
+            if (isSubmitting) return;
+            
+            var username = document.getElementById('username').value.trim().toLowerCase();
+            var password = document.getElementById('password').value;
+            var errorEl = document.getElementById('errorMessage');
+            var successEl = document.getElementById('successMessage');
+            var button = document.getElementById('loginButton');
+            var btnText = button.querySelector('.btn-text');
+            var btnLoader = button.querySelector('.btn-loader');
+            
+            // Réinitialiser les messages
+            errorEl.style.display = 'none';
+            successEl.style.display = 'none';
+            
+            // Vérifier verrouillage
+            if (lockoutTime > Date.now()) {
+                var remaining = Math.ceil((lockoutTime - Date.now()) / 1000);
+                errorEl.innerHTML = '⏳ <b>Trop de tentatives !</b><br>Réessaie dans ' + remaining + ' secondes.';
+                errorEl.style.display = 'block';
+                shakeElement(document.querySelector('.login-container'));
+                return;
+            }
+            
+            // Valider les champs
+            var errors = validateForm(username, password);
+            if (errors.length > 0) {
+                errorEl.innerHTML = '❌ ' + errors.join('<br>❌ ');
+                errorEl.style.display = 'block';
+                if (!username) shakeElement(document.getElementById('username'));
+                if (!password) shakeElement(document.getElementById('password'));
+                return;
+            }
+            
+            // Activer l'état de soumission
+            isSubmitting = true;
+            button.disabled = true;
+            btnText.style.display = 'none';
+            btnLoader.style.display = 'flex';
+            
+            try {
+                var response = await fetch(API_URL + '/site-login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        password: password
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Erreur serveur: ' + response.status);
+                }
+                
+                var data = await response.json();
+                
+                // ============================================
+                // CONNEXION RÉUSSIE
+                // ============================================
+                if (data.success) {
+                    loginAttempts = 0;
+                    
+                    // Sauvegarder les informations de session
+                    localStorage.setItem('hwid_user', JSON.stringify(data.user));
+                    localStorage.setItem('hwid_pass', password);
+                    
+                    // Gérer "Se souvenir de moi"
+                    if (document.getElementById('rememberMe').checked) {
+                        localStorage.setItem('hwid_remember', 'true');
+                    } else {
+                        localStorage.removeItem('hwid_remember');
+                    }
+                    
+                    // Déterminer le rôle pour le message
+                    var roleInfo = getRoleDisplay(data.user);
+                    
+                    // Message personnalisé selon le rôle
+                    var successMsg = '✅ Connexion réussie !';
+                    var welcomeMsg = '';
+                    
+                    if (roleInfo.role === 'creator') {
+                        successMsg = '👑 Bienvenue CRÉATEUR ' + data.user.username + ' !';
+                        welcomeMsg = 'Accès ultime au système';
+                    } else if (roleInfo.role === 'admin') {
+                        successMsg = '⭐ Bienvenue ADMIN ' + data.user.username + ' !';
+                        welcomeMsg = 'Accès administrateur activé';
+                    } else {
+                        successMsg = '✅ Bienvenue ' + data.user.username + ' !';
+                        welcomeMsg = 'Connecté en tant que JOUEUR';
+                    }
+                    
+                    // Afficher le message de succès
+                    successEl.innerHTML = '<b>' + successMsg + '</b><br><small>' + welcomeMsg + '</small>';
+                    successEl.style.display = 'block';
+                    
+                    // Toast personnalisé
+                    showToast(successMsg, 'success');
+                    
+                    // Animation du bouton selon le rôle
+                    if (roleInfo.role === 'creator') {
+                        button.style.background = 'linear-gradient(135deg, #f59e0b, #ef4444)';
+                    } else if (roleInfo.role === 'admin') {
+                        button.style.background = 'linear-gradient(135deg, #f59e0b, #d97706)';
+                    } else {
+                        button.style.background = 'linear-gradient(135deg, var(--success), #059669)';
+                    }
+                    
+                    // Redirection vers le dashboard
+                    setTimeout(function() {
+                        window.location.href = '/dashboard.html';
+                    }, 1200);
+                    
+                // ============================================
+                // CONNEXION ÉCHOUÉE
+                // ============================================
+                } else {
+                    loginAttempts++;
+                    
+                    errorEl.textContent = '❌ ' + (data.error || 'Identifiants incorrects');
+                    errorEl.style.display = 'block';
+                    
+                    if (loginAttempts >= maxAttempts) {
+                        lockoutTime = Date.now() + 30000;
+                        errorEl.innerHTML = '🚫 <b>Trop de tentatives !</b><br>Compte verrouillé pendant 30 secondes.';
+                        showToast('🔒 Compte temporairement verrouillé', 'error');
+                    } else if (loginAttempts >= 3) {
+                        var remaining = maxAttempts - loginAttempts;
+                        errorEl.innerHTML += '<br><small>⚠️ ' + remaining + ' tentative(s) restante(s) avant verrouillage</small>';
+                    }
+                    
+                    shakeElement(document.querySelector('.login-container'));
+                    
+                    isSubmitting = false;
+                    button.disabled = false;
+                    btnText.style.display = 'inline';
+                    btnLoader.style.display = 'none';
+                    button.style.background = '';
+                    
+                    document.getElementById('password').value = '';
+                    document.getElementById('password').focus();
+                }
+                
+            } catch (error) {
+                console.error('Erreur de connexion:', error.message);
+                errorEl.textContent = '❌ Impossible de contacter le serveur !\nVérifie ta connexion internet.';
+                errorEl.style.display = 'block';
+                showToast('❌ Erreur de connexion au serveur', 'error');
+                
+                isSubmitting = false;
+                button.disabled = false;
+                btnText.style.display = 'inline';
+                btnLoader.style.display = 'none';
+                button.style.background = '';
+            }
+        }
+        
+        // ============================================
+        // ÉVÉNEMENTS CLAVIER
+        // ============================================
+        document.getElementById('username').addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                document.getElementById('password').focus();
+            }
+        });
+        
+        document.getElementById('password').addEventListener('keypress', function(event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                login();
+            }
+        });
+        
+        // ============================================
+        // ÉVÉNEMENTS FOCUS/BLUR POUR ANIMATIONS
+        // ============================================
+        var inputs = document.querySelectorAll('.form-group input');
+        inputs.forEach(function(input) {
+            input.addEventListener('focus', function() {
+                this.parentElement.classList.add('focused');
+            });
+            input.addEventListener('blur', function() {
+                this.parentElement.classList.remove('focused');
+            });
+        });
+        
+        // ============================================
+        // GESTION "SE SOUVENIR DE MOI"
+        // ============================================
+        (function() {
+            var remembered = localStorage.getItem('hwid_remember');
+            if (remembered === 'true') {
+                var savedUser = localStorage.getItem('hwid_user');
+                if (savedUser) {
+                    try {
+                        var userData = JSON.parse(savedUser);
+                        document.getElementById('username').value = userData.username || '';
+                        document.getElementById('rememberMe').checked = true;
+                    } catch (e) {
+                        localStorage.removeItem('hwid_user');
+                        localStorage.removeItem('hwid_remember');
+                    }
+                }
+            }
+        })();
+        
+        // ============================================
+        // INITIALISATION
+        // ============================================
+        function init() {
+            checkServerStatus();
+            setInterval(checkServerStatus, 30000);
+            
+            if (!document.getElementById('username').value) {
+                setTimeout(function() {
+                    document.getElementById('username').focus();
+                }, 500);
+            }
+            
+            console.log('🔐 HWID System - Page de connexion initialisée');
+            console.log('🌐 API URL:', API_URL);
+            console.log('📡 Surveillance du serveur activée');
+            console.log('👑 Créateur Discord ID:', CREATOR_DISCORD_ID);
+        }
+        
+        init();
+        
+        // ============================================
+        // GESTION DES ERREURS GLOBALES
+        // ============================================
+        window.addEventListener('error', function(event) {
+            console.error('Erreur globale:', event.error);
+        });
+        
+        window.addEventListener('unhandledrejection', function(event) {
+            console.error('Promesse non gérée:', event.reason);
+        });
+    </script>
+</body>
+</html>
